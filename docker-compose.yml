@@ -1,0 +1,124 @@
+
+name: p2-cdc-scd2
+
+services:
+  postgres:                      
+    image: debezium/postgres:16
+    environment:
+      POSTGRES_DB: cdc_demo
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports: ["5432:5432"]
+    volumes:
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d cdc_demo"]
+      interval: 5s
+      retries: 20
+
+  kafka:                        
+    image: apache/kafka:3.8.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"
+    ports: ["29092:29092"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]
+      interval: 10s
+      retries: 20
+
+  connect:                       
+    image: debezium/connect:2.7.3.Final
+    depends_on:
+      kafka: {condition: service_healthy}
+      postgres: {condition: service_healthy}
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: connect-cluster
+      CONFIG_STORAGE_TOPIC: connect_configs
+      OFFSET_STORAGE_TOPIC: connect_offsets
+      STATUS_STORAGE_TOPIC: connect_statuses
+      KAFKA_HEAP_OPTS: "-Xmx512m -Xms256m"
+    ports: ["8083:8083"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8083/connectors >/dev/null"]
+      interval: 10s
+      retries: 30
+
+  connector-init:               
+    image: curlimages/curl:8.10.1
+    depends_on:
+      connect: {condition: service_healthy}
+    volumes:
+      - ./docker/connect/postgres-connector.json:/cfg/postgres-connector.json:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        curl -sS -X PUT -H 'Content-Type: application/json'
+        --data @/cfg/postgres-connector.json
+        http://connect:8083/connectors/cdc-pg/config && echo && echo 'connector registered'
+    restart: "no"
+
+  minio:                        
+    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - mkdir -p /data/warehouse && exec minio server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: password
+    ports: ["9000:9000", "9001:9001"]
+    volumes: ["minio-data:/data"]
+
+  iceberg-rest:                 
+    image: apache/iceberg-rest-fixture:latest
+    depends_on: [minio]
+    environment:
+      AWS_ACCESS_KEY_ID: admin
+      AWS_SECRET_ACCESS_KEY: password
+      AWS_REGION: us-east-1
+      CATALOG_WAREHOUSE: s3://warehouse/
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: http://minio:9000
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+    ports: ["8181:8181"]
+
+  trino:                        
+    image: trinodb/trino:latest
+    depends_on: [iceberg-rest]
+    ports: ["8080:8080"]
+    volumes:
+      - ./docker/trino/catalog:/etc/trino/catalog:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/v1/info | grep -q '\"starting\":false'"]
+      interval: 10s
+      retries: 30
+
+  consumer:                      
+    build: ./consumer
+    depends_on:
+      kafka: {condition: service_healthy}
+      trino: {condition: service_healthy}
+      connector-init: {condition: service_completed_successfully}
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      TRINO_HOST: trino
+      BATCH_MAX_EVENTS: "500"
+      BATCH_SECONDS: "5"
+    volumes:
+      - ./demo:/app/demo:ro     
+    restart: on-failure
+
+volumes:
+  minio-data:

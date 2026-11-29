@@ -1,0 +1,123 @@
+{
+  "events_total": 3632,
+  "oracle_checks": 17204,
+  "oracle_mismatches": 0,
+  "invariant_violations": 0,
+  "source_vs_dim_checked": 354,
+  "source_vs_dim_mismatches": 0,
+  "mutation_tests_detected": {
+    "подмена владельца в одной версии -> расхождений с оракулом": 5,
+    "сдвиг valid_to (пересечение интервалов) -> нарушений инвариантов": 1,
+    "потеря одной версии -> расхождений с оракулом": 5
+  },
+  "replay_idempotent": true,
+  "duplicates_in_batch_ok": true,
+  "late_events_quarantined": 151,
+  "batches": {
+    "1": {
+      "source_steps": 11,
+      "cdc_events": 11,
+      "ops": {
+        "c": 5,
+        "u": 6
+      },
+      "apply": {
+        "accounts": {
+          "events": 5,
+          "late": 0,
+          "dim_rows_before": 0,
+          "dim_rows_after": 5,
+          "seconds": 0.055
+        },
+        "orders": {
+          "events": 6,
+          "late": 0,
+          "dim_rows_before": 0,
+          "dim_rows_after": 5,
+          "seconds": 0.033
+        }
+      }
+    },
+    "2": {
+      "source_steps": 7,
+      "cdc_events": 7,
+      "ops": {
+        "u": 5,
+        "c": 1,
+        "d": 1
+      },
+      "apply": {
+        "accounts": {
+          "events": 4,
+          "late": 1,
+          "dim_rows_before": 5,
+          "dim_rows_after": 7,
+          "seconds": 0.037
+        },
+        "orders": {
+          "events": 3,
+          "late": 0,
+          "dim_rows_before": 5,
+          "dim_rows_after": 8,
+          "seconds": 0.034
+        }
+      }
+    },
+    "3": {
+      "source_steps": 3464,
+      "cdc_events": 3464,
+      "ops": {
+        "c": 500,
+        "u": 2964
+      },
+      "apply": {
+        "accounts": {
+          "events": 3464,
+          "late": 0,
+          "dim_rows_before": 7,
+          "dim_rows_after": 3041,
+          "seconds": 2.385
+        },
+        "orders": {
+          "events": 0,
+          "late": 0,
+          "dim_rows_before": 8,
+          "dim_rows_after": 8,
+          "seconds": 0.018
+        }
+      }
+    },
+    "4": {
+      "source_steps": 150,
+      "cdc_events": 150,
+      "ops": {
+        "u": 150
+      },
+      "apply": {
+        "accounts": {
+          "events": 150,
+          "late": 150,
+          "dim_rows_before": 3041,
+          "dim_rows_after": 3041,
+          "seconds": 0.174
+        },
+        "orders": {
+          "events": 0,
+          "late": 0,
+          "dim_rows_before": 8,
+          "dim_rows_after": 8,
+          "seconds": 0.019
+        }
+      }
+    }
+  },
+  "dim_versions": {
+    "accounts": 3041,
+    "orders": 8
+  },
+  "source_rows": {
+    "accounts": 503,
+    "orders": 2
+  },
+  "ALL_CHECKS_PASSED": true
+}

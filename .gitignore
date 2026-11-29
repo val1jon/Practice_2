@@ -1,0 +1,4 @@
+demo/lake/
+demo/lake_snapshot/
+__pycache__/
+*.pyc
